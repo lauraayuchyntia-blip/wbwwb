@@ -202,7 +202,7 @@ struct MobileControls {
         Color bg = accent ? Color{224, 79, 62, 240}
                           : (active ? Color{224, 79, 62, 220} : Color{48, 52, 60, 235});
         DrawRectangleRounded(r, 0.22f, 6, bg);
-        DrawRectangleRoundedLines(r, 0.22f, 6, Color{255, 255, 255, active ? 200 : 70});
+        DrawRectangleRoundedLines(r, 0.22f, 6, Color{255, 255, 255, static_cast<unsigned char>(active ? 200 : 70)});
         assets.draw_text_centered(label, r.x + r.width * 0.5f, r.y + r.height * 0.5f, 14.0f, WHITE);
     }
 

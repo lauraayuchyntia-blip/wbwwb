@@ -444,7 +444,7 @@ class NervousPeep(scene: GameWorldScene) : Peep(scene) {
     private val MODE_RUNAWAY = 3
     private val MODE_CALMDOWN = 4
     private var doubles = 0
-    var isShocked = false
+    private var nervousShocked = false
 
     init {
         peepType = "circle"
@@ -482,19 +482,19 @@ class NervousPeep(scene: GameWorldScene) : Peep(scene) {
                     } else {
                         faceMC.gotoAndStop(6)
                         mode = MODE_BLINK
-                        isShocked = false
+                        nervousShocked = false
                     }
                 }
             }
         }
 
-        if (!isShocked) {
+        if (!nervousShocked) {
             val closeTo = touchingPeeps(90f) { it.isWalking && it.peepType == "square" }
             if (closeTo.isNotEmpty() && isWalking) {
                 mode = MODE_SHOCKED
                 isWalking = false
                 faceMC.gotoAndStop(17)
-                isShocked = true
+                nervousShocked = true
                 scene.host.sound.playSfx("peep_gasp")
 
                 flip = if (closeTo[0].x > x) 1f else -1f
@@ -543,7 +543,7 @@ class NervousPeep(scene: GameWorldScene) : Peep(scene) {
         }
     }
 
-    fun isScared(): Boolean = isShocked
+    fun isScared(): Boolean = nervousShocked
 }
 
 class SnobbyPeep(scene: GameWorldScene) : Peep(scene) {

@@ -18,11 +18,13 @@ strip = true
 package_name = "com.wbwwb.rust.id"
 label = "WBWWB Rust ID"
 assets = "assets/"
+res = "android_res"
+icon = "@mipmap/ic_launcher"
 android_version = 34
 target_sdk_version = 34
 min_sdk_version = 26
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
-opengles_version_major = 3
+opengles_version_major = 2
 opengles_version_minor = 0
 
 [package.metadata.android.application_attributes]

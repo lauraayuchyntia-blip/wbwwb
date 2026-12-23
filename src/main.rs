@@ -31,7 +31,7 @@ fn window_conf() -> Conf {
 async fn main() {
     rand::srand(miniquad::date::now() as u64);
 
-    let font = load_ttf_font("fonts/ui_bold.ttf").await.unwrap();
+    let font = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/ui_bold.ttf")).expect("embedded font failed");
     let mut assets = AssetBank::load_all_with_progress(font, |p| {
         clear_background(BLACK);
         let sw = screen_width();

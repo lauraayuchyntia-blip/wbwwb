@@ -50,6 +50,12 @@ jobs:
       - name: Build Android APK (arm64-v8a + armeabi-v7a)
         run: cargo quad-apk build --release
 
+      - name: Dump generated AndroidManifest.xml on failure
+        if: failure()
+        shell: bash
+        run: |
+          find target -name "AndroidManifest.xml" -exec sh -c 'echo "=== $1 ==="; nl -ba "$1"' _ {} \;
+
       - name: Locate APK
         id: find_apk
         shell: bash

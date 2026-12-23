@@ -33,3 +33,4 @@ opengles_version_minor = 0
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "sensorLandscape"
+"android:exported" = "true"

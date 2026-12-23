@@ -27,22 +27,22 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Detect Android SDK & NDK
+      - name: Pin Android NDK r26 LTS (Android 10 compatible)
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          NDK_DIR=$(ls -d "$SDK_ROOT/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "$NDK_DIR" ]; then
+          NDK_TARGET="26.3.11579264"
+          NDK_DIR="$SDK_ROOT/ndk/$NDK_TARGET"
+          if [ ! -d "$NDK_DIR" ]; then
             SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
             yes | "$SDKMANAGER" --licenses || true
-            "$SDKMANAGER" "ndk;27.0.12077973" "platforms;android-34" "build-tools;34.0.0"
-            NDK_DIR="$SDK_ROOT/ndk/27.0.12077973"
+            "$SDKMANAGER" "ndk;$NDK_TARGET" "platforms;android-34" "build-tools;34.0.0"
           fi
           echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "Using NDK: $NDK_DIR"
+          echo "Using pinned NDK: $NDK_DIR"
 
       - name: Install cargo-quad-apk
         run: cargo install --git https://github.com/not-fl3/cargo-quad-apk --locked
@@ -65,21 +65,23 @@ jobs:
           test -n "$APK_PATH"
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Inspect built APK (lib/ & manifest)
+      - name: Inspect built APK (.so NEEDED & JNI symbols)
         shell: bash
         run: |
           APK_PATH="${{ steps.find_apk.outputs.apk_path }}"
           READELF=$(find "$NDK_HOME" -name "llvm-readelf" -type f | head -n 1)
+          rm -rf /tmp/apk_libs && mkdir -p /tmp/apk_libs
+          unzip -o "$APK_PATH" 'lib/*' -d /tmp/apk_libs
           echo "=== CHECK .so DT_NEEDED & JNI SYMBOLS ==="
-          for so in target/aarch64-linux-android/release/libwbwwb_rust_id.so target/armv7-linux-androideabi/release/libwbwwb_rust_id.so; do
+          for so in /tmp/apk_libs/lib/arm64-v8a/libwbwwb_rust_id.so /tmp/apk_libs/lib/armeabi-v7a/libwbwwb_rust_id.so; do
             if [ -f "$so" ]; then
               echo "--- $so ---"
-              "$READELF" -d "$so" | grep NEEDED
-              "$READELF" --dyn-syms "$so" | grep -E "Java_|JNI_OnLoad|android_main" | head -n 25
+              "$READELF" -d "$so" | grep NEEDED || true
+              "$READELF" --dyn-syms "$so" | grep -E "Java_|JNI_OnLoad|android_main" | head -n 25 || true
             fi
           done
-          echo "=== CHECK APK ENTRY ==="
-          unzip -l "$APK_PATH" | grep -E "lib/|classes.dex"
+          echo "=== APK SIZE ==="
+          ls -lh "$APK_PATH"
 
       - name: Upload Rust Android APK
         uses: actions/upload-artifact@v4

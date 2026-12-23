@@ -65,6 +65,17 @@ jobs:
           test -n "$APK_PATH"
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
 
+      - name: Inspect built APK (lib/ & manifest)
+        shell: bash
+        run: |
+          APK_PATH="${{ steps.find_apk.outputs.apk_path }}"
+          echo "=== APK SIZE ==="
+          ls -lh "$APK_PATH"
+          echo "=== NATIVE LIBS IN APK ==="
+          unzip -l "$APK_PATH" | grep -E "lib/|AndroidManifest|classes.dex|resources.arsc|ic_launcher" || true
+          echo "=== GENERATED AndroidManifest.xml ==="
+          find target -name "AndroidManifest.xml" -exec sh -c 'echo "--- $1 ---"; cat "$1"' _ {} \;
+
       - name: Upload Rust Android APK
         uses: actions/upload-artifact@v4
         with:

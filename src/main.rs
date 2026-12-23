@@ -29,6 +29,24 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    macroquad::window::set_panic_handler(|msg, backtrace| async move {
+        loop {
+            clear_background(Color::from_rgba(120, 20, 20, 255));
+            draw_text("RUST PANIC:", 24.0, 48.0, 28.0, WHITE);
+            let mut y = 84.0;
+            for line in msg.lines().take(8) {
+                draw_text(line, 24.0, y, 18.0, YELLOW);
+                y += 22.0;
+            }
+            y += 12.0;
+            for line in backtrace.lines().take(14) {
+                draw_text(line, 24.0, y, 14.0, LIGHTGRAY);
+                y += 18.0;
+            }
+            next_frame().await;
+        }
+    });
+
     rand::srand(miniquad::date::now() as u64);
 
     let font = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/ui_bold.ttf")).expect("embedded font failed");

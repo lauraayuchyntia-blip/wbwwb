@@ -1,4 +1,4 @@
-name: Build Rust Android APK
+name: Build Pure C++17 APK (raylib)
 
 on:
   push:
@@ -6,20 +6,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android:
+  build-cpp-android:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
-
-      - name: Cache Cargo registry & target
-        uses: Swatinem/rust-cache@v2
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -27,65 +19,110 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Pin Android NDK r26 LTS (Android 10 compatible)
+      - name: Pin Android NDK r26 LTS & Build-Tools 34
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           NDK_TARGET="26.3.11579264"
           NDK_DIR="$SDK_ROOT/ndk/$NDK_TARGET"
-          if [ ! -d "$NDK_DIR" ]; then
-            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ ! -d "$NDK_DIR" ] || [ ! -d "$SDK_ROOT/build-tools/34.0.0" ] || [ ! -d "$SDK_ROOT/platforms/android-34" ]; then
             yes | "$SDKMANAGER" --licenses || true
             "$SDKMANAGER" "ndk;$NDK_TARGET" "platforms;android-34" "build-tools;34.0.0"
           fi
-          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "Using pinned NDK: $NDK_DIR"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$SDK_ROOT/build-tools/34.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$SDK_ROOT/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_DIR"
 
-      - name: Install cargo-quad-apk
-        run: cargo install --git https://github.com/not-fl3/cargo-quad-apk --locked
-
-      - name: Build Android APK (arm64-v8a + armeabi-v7a)
-        run: cargo quad-apk build --release
-
-      - name: Dump generated AndroidManifest.xml on failure
-        if: failure()
+      - name: Compile C++17 Native Libraries (arm64-v8a + armeabi-v7a)
         shell: bash
         run: |
-          find target -name "AndroidManifest.xml" -exec sh -c 'echo "=== $1 ==="; nl -ba "$1"' _ {} \;
-
-      - name: Locate APK
-        id: find_apk
-        shell: bash
-        run: |
-          APK_PATH=$(find target/android-artifacts -name "*.apk" | head -n 1)
-          echo "Found APK: $APK_PATH"
-          test -n "$APK_PATH"
-          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
-
-      - name: Inspect built APK (.so NEEDED & JNI symbols)
-        shell: bash
-        run: |
-          APK_PATH="${{ steps.find_apk.outputs.apk_path }}"
-          READELF=$(find "$NDK_HOME" -name "llvm-readelf" -type f | head -n 1)
-          rm -rf /tmp/apk_libs && mkdir -p /tmp/apk_libs
-          unzip -o "$APK_PATH" 'lib/*' -d /tmp/apk_libs
-          echo "=== CHECK .so DT_NEEDED & JNI SYMBOLS ==="
-          for so in /tmp/apk_libs/lib/arm64-v8a/libwbwwb_rust_id.so /tmp/apk_libs/lib/armeabi-v7a/libwbwwb_rust_id.so; do
-            if [ -f "$so" ]; then
-              echo "--- $so ---"
-              "$READELF" -d "$so" | grep NEEDED || true
-              "$READELF" --dyn-syms "$so" | grep -E "Java_|JNI_OnLoad|android_main" | head -n 25 || true
-            fi
+          for ABI in arm64-v8a armeabi-v7a; do
+            echo "=== Building $ABI ==="
+            cmake -B "build/$ABI" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$ABI" \
+              -DANDROID_PLATFORM=android-26 \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build "build/$ABI" --config Release -j "$(nproc)"
           done
-          echo "=== APK SIZE ==="
-          ls -lh "$APK_PATH"
+          ls -lh build/arm64-v8a/libwbwwb_cpp_id.so build/armeabi-v7a/libwbwwb_cpp_id.so
 
-      - name: Upload Rust Android APK
+      - name: Package Pure Native APK (no DEX, no Java, no Kotlin)
+        shell: bash
+        run: |
+          PKG_DIR="/tmp/apk_pkg"
+          rm -rf "$PKG_DIR" && mkdir -p "$PKG_DIR/lib/arm64-v8a" "$PKG_DIR/lib/armeabi-v7a" "$PKG_DIR/res"
+
+          cp build/arm64-v8a/libwbwwb_cpp_id.so "$PKG_DIR/lib/arm64-v8a/"
+          cp build/armeabi-v7a/libwbwwb_cpp_id.so "$PKG_DIR/lib/armeabi-v7a/"
+          cp -r icons/mipmap-* "$PKG_DIR/res/"
+
+          # Auto-generate minimal NativeActivity manifest in /tmp (zero XML in repo)
+          cat << 'EOF' > "$PKG_DIR/AndroidManifest.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.wbwwb.cpp.id"
+              android:versionCode="1"
+              android:versionName="1.0.0">
+              <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+              <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+              <application
+                  android:hasCode="false"
+                  android:label="WBWWB Indonesia"
+                  android:icon="@mipmap/ic_launcher"
+                  android:extractNativeLibs="true"
+                  android:hardwareAccelerated="true">
+                  <activity
+                      android:name="android.app.NativeActivity"
+                      android:label="WBWWB Indonesia"
+                      android:exported="true"
+                      android:screenOrientation="sensorLandscape"
+                      android:configChanges="orientation|keyboardHidden|screenSize">
+                      <meta-data android:name="android.app.lib_name" android:value="wbwwb_cpp_id" />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          "$BUILD_TOOLS/aapt2" compile --dir "$PKG_DIR/res" -o "$PKG_DIR/res.zip"
+          "$BUILD_TOOLS/aapt2" link \
+            -o "$PKG_DIR/unaligned.apk" \
+            -I "$ANDROID_JAR" \
+            --manifest "$PKG_DIR/AndroidManifest.xml" \
+            -R "$PKG_DIR/res.zip" \
+            -A assets/
+
+          (cd "$PKG_DIR" && zip -q -r unaligned.apk lib/)
+
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+              -keystore "$HOME/.android/debug.keystore" -storepass android \
+              -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          fi
+
+          mkdir -p out
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$PKG_DIR/unaligned.apk" out/wbwwb_cpp_aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out out/WBWWB-Indonesia-Cpp.apk \
+            out/wbwwb_cpp_aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify out/WBWWB-Indonesia-Cpp.apk
+          ls -lh out/WBWWB-Indonesia-Cpp.apk
+
+      - name: Upload Pure C++17 APK
         uses: actions/upload-artifact@v4
         with:
-          name: WBWWB-Indonesia-FullRust-APK
-          path: ${{ steps.find_apk.outputs.apk_path }}
+          name: WBWWB-Indonesia-Cpp-APK
+          path: out/WBWWB-Indonesia-Cpp.apk
           if-no-files-found: error

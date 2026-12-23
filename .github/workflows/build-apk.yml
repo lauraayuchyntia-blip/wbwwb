@@ -69,12 +69,17 @@ jobs:
         shell: bash
         run: |
           APK_PATH="${{ steps.find_apk.outputs.apk_path }}"
-          echo "=== APK SIZE ==="
-          ls -lh "$APK_PATH"
-          echo "=== NATIVE LIBS IN APK ==="
-          unzip -l "$APK_PATH" | grep -E "lib/|AndroidManifest|classes.dex|resources.arsc|ic_launcher" || true
-          echo "=== GENERATED AndroidManifest.xml ==="
-          find target -name "AndroidManifest.xml" -exec sh -c 'echo "--- $1 ---"; cat "$1"' _ {} \;
+          READELF=$(find "$NDK_HOME" -name "llvm-readelf" -type f | head -n 1)
+          echo "=== CHECK .so DT_NEEDED & JNI SYMBOLS ==="
+          for so in target/aarch64-linux-android/release/libwbwwb_rust_id.so target/armv7-linux-androideabi/release/libwbwwb_rust_id.so; do
+            if [ -f "$so" ]; then
+              echo "--- $so ---"
+              "$READELF" -d "$so" | grep NEEDED
+              "$READELF" --dyn-syms "$so" | grep -E "Java_|JNI_OnLoad|android_main" | head -n 25
+            fi
+          done
+          echo "=== CHECK APK ENTRY ==="
+          unzip -l "$APK_PATH" | grep -E "lib/|classes.dex"
 
       - name: Upload Rust Android APK
         uses: actions/upload-artifact@v4

@@ -1,0 +1,34 @@
+[package]
+name = "wbwwb_rust_id"
+version = "1.0.0"
+edition = "2021"
+description = "We Become What We Behold - Full Rust Native Port (Bahasa Indonesia)"
+
+[dependencies]
+macroquad = { version = "0.4", features = ["audio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+[package.metadata.android]
+package_name = "com.wbwwb.rust.id"
+label = "WBWWB Rust ID"
+assets = "assets/"
+android_version = 34
+target_sdk_version = 34
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+opengles_version_major = 3
+opengles_version_minor = 0
+
+[package.metadata.android.application_attributes]
+"android:hardwareAccelerated" = "true"
+"android:extractNativeLibs" = "true"
+
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "sensorLandscape"
+"android:configChanges" = "orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
